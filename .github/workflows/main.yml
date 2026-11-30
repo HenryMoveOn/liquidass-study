@@ -105,6 +105,16 @@ jobs:
             exit 1
           fi
 
+          DEB_COUNT=$(find . -maxdepth 3 -name '*.deb' -not -path './theos/*' | wc -l | tr -d ' ')
+          echo "debs found: $DEB_COUNT"
+          if [ "$DEB_COUNT" = "0" ]; then
+            echo "::error::make package produced no deb"
+            sed 's/\x1b\[[0-9;]*m//g' build.log | grep -nE -A3 'error:' | head -n 20 | while IFS= read -r l; do
+              echo "::error::$l"
+            done
+            exit 1
+          fi
+
       - name: report packages
         if: always() && matrix.scheme == 'roothide'
         run: |

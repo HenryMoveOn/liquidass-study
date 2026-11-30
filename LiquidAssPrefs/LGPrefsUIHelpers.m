@@ -3,14 +3,14 @@
 #import "../Shared/LGLiveBackdropView.h"
 #import "../Shared/LGSharedSupport.h"
 #import "../Shared/LGFramework.h"
-#if !TARGET_OS_SIMULATOR
-#import <AltList/ATLApplicationListMultiSelectionController.h>
-#endif
+// AltList 的控制器只在运行期按类名查找，编译期不依赖它的头文件与 framework，
+// 这样构建环境（CI）没有装 AltList 也能编译。
 #import <Preferences/PSSpecifier.h>
 #import <notify.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import <QuartzCore/QuartzCore.h>
+#import <dlfcn.h>
 #import <math.h>
 
 void * const kLGDefaultValueKey = (void *)&kLGDefaultValueKey;
@@ -1573,10 +1573,26 @@ static void LGPresentAppList(UIViewController *controller, NSString *key,
     [specifier setProperty:@YES forKey:@"includeIdentifiersInSearch"];
     [specifier setProperty:@YES forKey:@"showIdentifiersAsSubtitle"];
 
-    ATLApplicationListMultiSelectionController *list =
-        [ATLApplicationListMultiSelectionController new];
+    Class listClass = NSClassFromString(@"ATLApplicationListMultiSelectionController");
+    if (!listClass) {
+        // AltList 没随偏好包一起载入时，按需从框架目录读入
+        for (NSString *path in @[ @"/Library/Frameworks/AltList.framework/AltList",
+                                  @"/var/jb/Library/Frameworks/AltList.framework/AltList",
+                                  @"/usr/lib/libAltList.dylib" ]) {
+            if (dlopen(path.fileSystemRepresentation, RTLD_LAZY)) {
+                listClass = NSClassFromString(@"ATLApplicationListMultiSelectionController");
+                if (listClass) break;
+            }
+        }
+    }
+    if (!listClass) {
+        LGPresentInfoSheet(controller, title,
+                           @"AltList (com.opa334.altlist) is required for app selection.");
+        return;
+    }
+    id list = [[listClass alloc] init];
     [list setSpecifier:specifier];
-    list.title = title;
+    [list setTitle:title];
     [controller.navigationController pushViewController:list animated:YES];
 #endif
 }
