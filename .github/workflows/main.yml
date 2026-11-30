@@ -91,13 +91,15 @@ jobs:
             SCHEME_FLAG="THEOS_PACKAGE_SCHEME=roothide"
           fi
           make clean
-          if ! make package \
+          STATUS=0
+          make package \
             ARCHS="arm64 arm64e" \
             TARGET="$DEVICE_TARGET" \
             FINALPACKAGE=1 \
-            $SCHEME_FLAG 2>&1 | tee build.log ; then
-            echo "---- build failed, first errors ----"
-            grep -nE "error:|fatal error:|Undefined symbols|ld: " build.log | head -n 20 | while IFS= read -r l; do
+            $SCHEME_FLAG 2>&1 | tee build.log || STATUS=$?
+          if [ "$STATUS" -ne 0 ]; then
+            echo "::error::make package failed with exit $STATUS"
+            sed 's/\x1b\[[0-9;]*m//g' build.log | grep -nE -A3 'error:' | head -n 16 | while IFS= read -r l; do
               echo "::error::$l"
             done
             exit 1

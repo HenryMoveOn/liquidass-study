@@ -527,7 +527,7 @@ static const CGFloat kLGGlassEdgeWidth = 1.0;
     if (!enabled && !_specularLayer) return;
 
     if (!_edge) {
-        _edge = [CALayer layer];
+        _edge = [CAShapeLayer layer];
         _edge.backgroundColor = UIColor.clearColor.CGColor;
         _edge.masksToBounds = YES;
         _edgeMask = [CAShapeLayer layer];
