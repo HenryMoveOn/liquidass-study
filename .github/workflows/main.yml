@@ -104,17 +104,13 @@ jobs:
           fi
 
       - name: report packages
-        if: always()
+        if: always() && matrix.scheme == 'roothide'
         run: |
-          {
-            echo "pwd=$(pwd)"
-            echo "--- ls packages ---"
-            ls -la packages 2>&1 | head -n 20
-            echo "--- find debs ---"
-            find . -maxdepth 5 -name '*.deb' 2>/dev/null | head -n 20
-            echo "--- tail build.log ---"
-            tail -n 40 build.log 2>&1
-          } | while IFS= read -r l; do echo "::notice::$l"; done
+          echo "::notice::pwd=$(pwd)"
+          echo "::notice::debs=$(find . -maxdepth 6 -name '*.deb' 2>/dev/null | tr '\n' ' ')"
+          echo "::notice::packages=$(ls -A packages 2>&1 | tr '\n' ' ')"
+          echo "::notice::theosdir=$(ls -A .theos 2>&1 | tr '\n' ' ')"
+          tail -n 24 build.log 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | while IFS= read -r l; do echo "::notice::LOG| $l"; done
 
       - name: upload package (${{ matrix.scheme }})
         uses: actions/upload-artifact@v4
