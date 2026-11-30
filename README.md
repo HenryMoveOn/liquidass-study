@@ -7,6 +7,12 @@ Nightly builds that contains the bleeding edge changes are available [here](http
 
 And I'm still working on the tweak locally, just be patient :)
 
+## 本 fork 构建改动
+- 设置页不再自动弹出「需要注销 / 应用更改」横幅（手动注销入口保留）。
+- 返回键点击不再触发振动；开关、滑条、菜单触感不变。
+- 性能优化：移除每次触摸的视图层级遍历与写盘调试残留；模糊层几何未变时跳过重设；玻璃材质宿主路由加缓存。
+- 玻璃描边改为完整闭合的一圈（even-odd 遮罩挖内缘，外缘复用连续圆角）。
+
 ## Localization
 
 Usage: tools/localizations.rb COMMAND [PATH]
