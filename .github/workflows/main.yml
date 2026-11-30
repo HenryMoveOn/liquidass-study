@@ -91,11 +91,17 @@ jobs:
             SCHEME_FLAG="THEOS_PACKAGE_SCHEME=roothide"
           fi
           make clean
-          make package \
+          if ! make package \
             ARCHS="arm64 arm64e" \
             TARGET="$DEVICE_TARGET" \
             FINALPACKAGE=1 \
-            $SCHEME_FLAG
+            $SCHEME_FLAG 2>&1 | tee build.log ; then
+            echo "---- build failed, first errors ----"
+            grep -nE "error:|fatal error:|Undefined symbols|ld: " build.log | head -n 20 | while IFS= read -r l; do
+              echo "::error::$l"
+            done
+            exit 1
+          fi
 
       - name: upload package (${{ matrix.scheme }})
         uses: actions/upload-artifact@v4
@@ -113,9 +119,21 @@ jobs:
       - name: download all artifacts
         uses: actions/download-artifact@v4
         with:
-          path: ./all-packages
+          path: ./artifacts
           pattern: "*-package"
-          merge-multiple: true
+
+      - name: flatten packages with scheme prefix
+        run: |
+          mkdir -p ./all-packages
+          for d in ./artifacts/*-package; do
+            [ -d "$d" ] || continue
+            s=$(basename "$d"); s=${s%-package}
+            for f in "$d"/packages/*.deb; do
+              [ -e "$f" ] || continue
+              cp "$f" "./all-packages/${s}__$(basename "$f")"
+            done
+          done
+          ls -la ./all-packages
 
       - name: update nightly release
         uses: ncipollo/release-action@v1
