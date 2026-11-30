@@ -103,11 +103,25 @@ jobs:
             exit 1
           fi
 
+      - name: report packages
+        if: always()
+        run: |
+          {
+            echo "pwd=$(pwd)"
+            echo "--- ls packages ---"
+            ls -la packages 2>&1 | head -n 20
+            echo "--- find debs ---"
+            find . -maxdepth 5 -name '*.deb' 2>/dev/null | head -n 20
+            echo "--- tail build.log ---"
+            tail -n 40 build.log 2>&1
+          } | while IFS= read -r l; do echo "::notice::$l"; done
+
       - name: upload package (${{ matrix.scheme }})
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.scheme }}-package
-          path: packages/*.deb
+          path: "**/*.deb"
+          if-no-files-found: warn
 
   release:
     needs: build
@@ -128,8 +142,7 @@ jobs:
           for d in ./artifacts/*-package; do
             [ -d "$d" ] || continue
             s=$(basename "$d"); s=${s%-package}
-            for f in "$d"/packages/*.deb; do
-              [ -e "$f" ] || continue
+            find "$d" -name '*.deb' -type f | while IFS= read -r f; do
               cp "$f" "./all-packages/${s}__$(basename "$f")"
             done
           done
