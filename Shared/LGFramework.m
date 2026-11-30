@@ -174,6 +174,7 @@ static UIImage *CreateRadialGlowImage(CGFloat diameter) {
     self.clipsToBounds = NO;
     self.layer.masksToBounds = NO;
     self.backgroundColor = [UIColor clearColor];
+    _hapticEnabled = YES;
 
     BOOL isCircular = fabs(self.bounds.size.width - self.bounds.size.height) < 1.0;
     CGFloat radius = MIN(self.bounds.size.width, self.bounds.size.height) * 0.5;
@@ -362,71 +363,6 @@ static UIImage *CreateRadialGlowImage(CGFloat diameter) {
     }
 }
 
-static void LGDumpSubviewsAndLayers(UIView *view, int indent, NSMutableString *out) {
-    if (!view) return;
-    NSString *ind = [@"" stringByPaddingToLength:indent * 2 withString:@" " startingAtIndex:0];
-    CALayer *l = view.layer;
-    [out appendFormat:@"%@V[%@]: frame=%@ bounds=%@ clips=%d masks=%d mask=%@ radius=%.1f transform=%@\n",
-        ind, NSStringFromClass(view.class), NSStringFromCGRect(view.frame), NSStringFromCGRect(view.bounds),
-        view.clipsToBounds, l.masksToBounds, l.mask ? NSStringFromClass(l.mask.class) : @"nil",
-        l.cornerRadius, NSStringFromCGAffineTransform(view.transform)];
-
-    for (CALayer *sublayer in l.sublayers) {
-        if (sublayer.delegate != (id)view) {
-            [out appendFormat:@"%@  L[%@]: frame=%@ bounds=%@ masks=%d mask=%@ radius=%.1f\n",
-                ind, NSStringFromClass(sublayer.class), NSStringFromCGRect(sublayer.frame), NSStringFromCGRect(sublayer.bounds),
-                sublayer.masksToBounds, sublayer.mask ? NSStringFromClass(sublayer.mask.class) : @"nil",
-                sublayer.cornerRadius];
-        }
-    }
-
-    for (UIView *sub in view.subviews) {
-        LGDumpSubviewsAndLayers(sub, indent + 1, out);
-    }
-}
-
-static void LGDumpButtonHierarchy(UIView *view) {
-    @try {
-        NSMutableString *str = [NSMutableString string];
-        [str appendFormat:@"\n=== LGButtonView Hierarchy Dump ===\n"];
-        [str appendFormat:@"--- Button Tree ---\n"];
-        LGDumpSubviewsAndLayers(view, 0, str);
-
-        [str appendFormat:@"--- Layer Superlayers ---\n"];
-        CALayer *curLayer = view.layer;
-        int layerDepth = 0;
-        while (curLayer) {
-            [str appendFormat:@"Layer[%d]: %@, frame=%@, bounds=%@, masks=%d, mask=%@, cornerRadius=%.1f, zPos=%.1f\n",
-                layerDepth, NSStringFromClass(curLayer.class), NSStringFromCGRect(curLayer.frame), NSStringFromCGRect(curLayer.bounds),
-                curLayer.masksToBounds, curLayer.mask ? NSStringFromClass(curLayer.mask.class) : @"nil",
-                curLayer.cornerRadius, curLayer.zPosition];
-            curLayer = curLayer.superlayer;
-            layerDepth++;
-        }
-
-        [str appendFormat:@"--- View Superviews ---\n"];
-        UIView *cur = view.superview;
-        int depth = 1;
-        while (cur) {
-            [str appendFormat:@"Super[%d]: %@, frame: %@, bounds: %@, clips: %d, masks: %d, hasMaskLayer: %d, zPos: %.1f\n",
-                depth, NSStringFromClass(cur.class), NSStringFromCGRect(cur.frame), NSStringFromCGRect(cur.bounds),
-                cur.clipsToBounds, cur.layer.masksToBounds, (cur.layer.mask != nil), cur.layer.zPosition];
-            cur = cur.superview;
-            depth++;
-        }
-
-        if (view.superview) {
-            [str appendFormat:@"--- Siblings in Superview (%@) ---\n", NSStringFromClass(view.superview.class)];
-            for (UIView *sib in view.superview.subviews) {
-                [str appendFormat:@"Sibling: %@, frame: %@, hidden: %d, alpha: %.2f, zPos: %.1f\n",
-                    NSStringFromClass(sib.class), NSStringFromCGRect(sib.frame), sib.hidden, sib.alpha, sib.layer.zPosition];
-            }
-        }
-
-        [str writeToFile:@"/var/tmp/button_obstruction_dump.txt" atomically:YES encoding:NSUTF8StringEncoding error:nil];
-    } @catch (...) {}
-}
-
 - (void)updateShapeWithTransform:(CGAffineTransform)transform shiftX:(CGFloat)shiftX shiftY:(CGFloat)shiftY {
     self.backgroundContainer.transform = transform;
     if (self.glyphImageView) {
@@ -560,16 +496,17 @@ static void LGDumpButtonHierarchy(UIView *view) {
     self.touchCycleId++;
 
     [self unclipHierarchy];
-    LGDumpButtonHierarchy(self);
 
     if (self.navigationController && self.navigationController.interactivePopGestureRecognizer) {
         self.navigationController.interactivePopGestureRecognizer.enabled = NO;
     }
 
-    if (@available(iOS 13.0, *)) {
-        UIImpactFeedbackGenerator *feedback = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleSoft];
-        [feedback prepare];
-        [feedback impactOccurred];
+    if (self.hapticEnabled) {
+        if (@available(iOS 13.0, *)) {
+            UIImpactFeedbackGenerator *feedback = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleSoft];
+            [feedback prepare];
+            [feedback impactOccurred];
+        }
     }
 
     [self updateGlowPositionWithTouchPoint:point shiftX:0 shiftY:0];

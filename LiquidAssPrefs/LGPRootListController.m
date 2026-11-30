@@ -68,7 +68,8 @@
     [self applyNavigationBarStyle];
     LGInstallScrollableStack(self, 32.0, 14.0, &_lg_scrollView, &_lg_stackView);
     self.lg_scrollView.delegate = self;
-    LGInstallBottomRespringBar(self, &_lg_respringBar);
+    // 底部“需要注销 / 应用更改”横幅不再安装：任何页面都不自动弹出，
+    // 手动注销入口（右上角菜单、杂项里的注销卡片）保持原样。
     [self reloadRootLocalizedContent];
     LGObservePrefsNotifications(self);
     [[NSNotificationCenter defaultCenter] addObserver:self
@@ -90,7 +91,6 @@
     [self updateSafeModeAvailability];
     [self updateRespringBarAnimated:NO];
     LGRefreshCircularBackItem(self.navigationItem.rightBarButtonItem);
-    LGScheduleRespringBarGlassRefresh(self.lg_respringBar);
     NSString *surface = LGLastSurfaceIdentifier();
     if (self.navigationController.topViewController != self) return;
     if (!surface.length) return;
@@ -169,48 +169,13 @@
 }
 
 - (void)updateRespringBarAnimated:(BOOL)animated {
-    BOOL shouldShow = LGNeedsRespring() && !LGRespringBarDismissed();
-    if (!self.lg_respringBar) return;
-    LGRefreshRespringBarGlass(self.lg_respringBar);
-    if (shouldShow == !self.lg_respringBar.hidden) {
-        [self.view layoutIfNeeded];
-        if (shouldShow) {
-            LGScheduleRespringBarGlassRefresh(self.lg_respringBar);
-        }
-        return;
-    }
-    if (shouldShow) {
-        self.lg_respringBar.hidden = NO;
-        LGRefreshRespringBarGlass(self.lg_respringBar);
-        if (animated) {
-            [UIView animateWithDuration:0.22 animations:^{
-                self.lg_respringBar.alpha = 1.0;
-                self.lg_respringBar.transform = CGAffineTransformIdentity;
-            } completion:^(__unused BOOL finished) {
-                LGRefreshRespringBarGlass(self.lg_respringBar);
-            }];
-        } else {
-            self.lg_respringBar.alpha = 1.0;
-            self.lg_respringBar.transform = CGAffineTransformIdentity;
-            LGRefreshRespringBarGlass(self.lg_respringBar);
-        }
-        LGScheduleRespringBarGlassRefresh(self.lg_respringBar);
-    } else {
-        void (^hideBlock)(void) = ^{
-            self.lg_respringBar.alpha = 0.0;
-            self.lg_respringBar.transform = CGAffineTransformMakeTranslation(0.0, 10.0);
-        };
-        void (^completion)(BOOL) = ^(BOOL finished) {
-            (void)finished;
-            self.lg_respringBar.hidden = YES;
-        };
-        if (animated) {
-            [UIView animateWithDuration:0.18 animations:hideBlock completion:completion];
-        } else {
-            hideBlock();
-            completion(YES);
-        }
-    }
+    (void)animated;
+    // 横幅已不再自动出现。这里保留一个兜底：如果旧实例仍在，就把它收起来，
+    // 保证任何路径（偏好刷新、注销状态通知、语言切换）都不会把它显示出来。
+    UIView *bar = self.lg_respringBar;
+    if (!bar || bar.hidden) return;
+    bar.alpha = 0.0;
+    bar.hidden = YES;
 }
 
 - (void)scrollViewDidScroll:(UIScrollView *)scrollView {
@@ -219,20 +184,17 @@
     if (now - self.lg_lastFloatingGlassScrollRefreshTime < (1.0 / 30.0)) return;
     self.lg_lastFloatingGlassScrollRefreshTime = now;
     LGRefreshCircularBackItem(self.navigationItem.rightBarButtonItem);
-    LGRefreshRespringBarGlass(self.lg_respringBar);
 }
 
 - (void)scrollViewDidEndDragging:(UIScrollView *)scrollView willDecelerate:(BOOL)decelerate {
     if (scrollView == self.lg_scrollView && !decelerate) {
         LGRefreshCircularBackItem(self.navigationItem.rightBarButtonItem);
-        LGRefreshRespringBarGlass(self.lg_respringBar);
     }
 }
 
 - (void)scrollViewDidEndDecelerating:(UIScrollView *)scrollView {
     if (scrollView == self.lg_scrollView) {
         LGRefreshCircularBackItem(self.navigationItem.rightBarButtonItem);
-        LGRefreshRespringBarGlass(self.lg_respringBar);
     }
 }
 

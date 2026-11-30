@@ -32,6 +32,8 @@
 @property (nonatomic, strong) UILabel *titleLabel;
 
 @property (nonatomic, assign) BOOL isPressed;
+// 轻触反馈开关：返回键等导航控件关掉它以免误触震动，其余按钮保持默认 YES。
+@property (nonatomic, assign) BOOL hapticEnabled;
 @property (nonatomic, assign) CGPoint touchStartPoint;
 @property (nonatomic, copy) void (^actionHandler)(void);
 @property (nonatomic, weak) UINavigationController *navigationController;

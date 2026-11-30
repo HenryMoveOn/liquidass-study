@@ -338,6 +338,7 @@ static const CGFloat kLGGlassEdgeWidth = 1.0;
     CAGradientLayer *_specularLayer;
     CAShapeLayer    *_specularMask;
     CAShapeLayer    *_edge;
+    CAShapeLayer    *_edgeMask;
     UIView          *_nativeBlurView;
     CGFloat          _nativeBlurRadius;
     BOOL             _backdropConfigured;
@@ -465,6 +466,15 @@ static const CGFloat kLGGlassEdgeWidth = 1.0;
         [self insertSubview:_nativeBlurView atIndex:0];
     }
 
+    // 布局阶段每次都会走到这里，但绝大多数时候尺寸/圆角/模糊半径都没变，
+    // 所以先做一次廉价比较，避免每次都开 CATransaction 重设一遍。
+    if (CGRectEqualToRect(_nativeBlurView.frame, self.bounds) &&
+        fabs(_nativeBlurView.layer.cornerRadius - self.layer.cornerRadius) <= 0.01 &&
+        _nativeBlurView.layer.cornerCurve == self.layer.cornerCurve &&
+        fabs(_nativeBlurRadius - radius) <= 0.001) {
+        return;
+    }
+
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     _nativeBlurView.frame = self.bounds;
@@ -517,9 +527,13 @@ static const CGFloat kLGGlassEdgeWidth = 1.0;
     if (!enabled && !_specularLayer) return;
 
     if (!_edge) {
-        _edge = [CAShapeLayer layer];
+        _edge = [CALayer layer];
         _edge.backgroundColor = UIColor.clearColor.CGColor;
-        _edge.borderWidth = kLGGlassEdgeWidth;
+        _edge.masksToBounds = YES;
+        _edgeMask = [CAShapeLayer layer];
+        _edgeMask.fillColor = UIColor.blackColor.CGColor;
+        _edgeMask.fillRule = kCAFillRuleEvenOdd;
+        _edge.mask = _edgeMask;
         [self.layer addSublayer:_edge];
     }
 
@@ -566,11 +580,9 @@ static const CGFloat kLGGlassEdgeWidth = 1.0;
     if (@available(iOS 13.0, *))
         edgeColor = [edgeColor resolvedColorWithTraitCollection:self.traitCollection];
     _edge.hidden = NO;
-    _edge.frame = shapeRect;
-    _edge.cornerRadius = shapeRadius;
+    _edge.backgroundColor = edgeColor.CGColor;
     _edge.cornerCurve = self.layer.cornerCurve;
-    _edge.borderWidth = kLGGlassEdgeWidth;
-    _edge.borderColor = edgeColor.CGColor;
+    [self lgLayoutEdgeRingInRect:shapeRect radius:shapeRadius];
 
     _specularMask.frame = CGRectMake(0.0, 0.0, CGRectGetWidth(shapeRect),
                                      CGRectGetHeight(shapeRect));
@@ -579,6 +591,33 @@ static const CGFloat kLGGlassEdgeWidth = 1.0;
     _specularMask.borderWidth = 1.0;
     [CATransaction commit];
     [self applySpecularAngle:sLGSpecularAngle];
+}
+
+// 玻璃描边：内缩半个线宽的圆角矩形挖出内缘，围成一整圈闭合描边。
+// 外缘直接由 _edge 自己的连续圆角（cornerCurve 与玻璃裁切层一致）裁出，
+// 所以描边和玻璃边缘严格重合，不会在四个角上出现被裁断的缺口；
+// bounds / 圆角 / 缩放变化时只需重建这一条路径，其余交给 Core Animation。
+- (void)lgLayoutEdgeRingInRect:(CGRect)rect radius:(CGFloat)radius {
+    CGFloat width = CGRectGetWidth(rect);
+    CGFloat height = CGRectGetHeight(rect);
+    if (!_edge || !_edgeMask || width <= 0.0 || height <= 0.0) return;
+
+    CGFloat inset = kLGGlassEdgeWidth * 0.5;
+    CGFloat maxOuterRadius = MIN(width, height) * 0.5;
+    CGFloat outerRadius = MIN(MAX(radius, 0.0), maxOuterRadius);
+    CGFloat innerRadius = MAX(outerRadius - inset, 0.0);
+    CGRect innerRect = CGRectInset(CGRectMake(0.0, 0.0, width, height), inset, inset);
+
+    _edge.frame = rect;
+    _edge.cornerRadius = outerRadius;
+
+    CGMutablePathRef path = CGPathCreateMutable();
+    CGPathAddRect(path, NULL, CGRectMake(0.0, 0.0, width, height));
+    CGPathAddRoundedRect(path, NULL, innerRect, innerRadius, innerRadius);
+    _edgeMask.frame = CGRectMake(0.0, 0.0, width, height);
+    _edgeMask.path = path;
+    _edgeMask.fillRule = kCAFillRuleEvenOdd;
+    CGPathRelease(path);
 }
 
 - (void)applySpecularAngle:(CGFloat)angle {

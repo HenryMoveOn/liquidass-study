@@ -88,6 +88,7 @@ BOOL lgHostEnabled(NSString *prefix) {
 @implementation LGGlassRec @end
 
 void *kGlassKey = &kGlassKey;
+static void *kMatchedRouteKey = &kMatchedRouteKey;
 
 static NSMapTable<UIView *, LGGlassRec *> *sGlassRecs;
 static NSMapTable<UIView *, NSString *> *sSuppressed;
@@ -210,18 +211,29 @@ void LGRegisterMaterialHost(NSString *prefix,
 
 static void lgRouteMaterialHost(UIView *material) {
     if (!material.window) {
+        objc_setAssociatedObject(material, kMatchedRouteKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         LGRemoveGlassFromMaterial(material, kGlassKey);
         return;
     }
-    for (LGMaterialHostRoute *route in sMaterialHostRoutes) {
-        if (!route.matcher(material)) continue;
-        CGFloat radius = route.cornerRadiusProvider
-            ? route.cornerRadiusProvider(material) : -1.0;
-        LGLiveBackdropView *glass = LGInstallRegisteredGlassInMaterial(
-            material, kGlassKey, route.prefix, route.outset, radius, route.groupName);
-        if (glass && route.postInstall) route.postInstall(material, glass);
-        return;
+
+    // 匹配链只在第一次（或层级变化后）走一遍：命中的路由跟着它的玻璃一起缓存，
+    // 之后每次布局直接用缓存，省掉每次布局把几十条 matcher 的类名回溯重跑一遍。
+    LGMaterialHostRoute *route = objc_getAssociatedObject(material, kMatchedRouteKey);
+    if (!route || !LGMaterialHasGlass(material, kGlassKey)) {
+        route = nil;
+        for (LGMaterialHostRoute *candidate in sMaterialHostRoutes) {
+            if (!candidate.matcher(material)) continue;
+            route = candidate;
+            break;
+        }
+        objc_setAssociatedObject(material, kMatchedRouteKey, route, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
+    if (!route) return;
+    CGFloat radius = route.cornerRadiusProvider
+        ? route.cornerRadiusProvider(material) : -1.0;
+    LGLiveBackdropView *glass = LGInstallRegisteredGlassInMaterial(
+        material, kGlassKey, route.prefix, route.outset, radius, route.groupName);
+    if (glass && route.postInstall) route.postInstall(material, glass);
 }
 
 static void lgReconcileInjectionsForDisable(void) {
@@ -267,6 +279,13 @@ __attribute__((constructor)) static void lgGlassInitEnableObserver(void) {
 %hook MTMaterialView
 
 - (void)didMoveToWindow {
+    %orig;
+    lgRouteMaterialHost((UIView *)self);
+}
+
+- (void)didMoveToSuperview {
+    // 换了父视图就可能换宿主，缓存的路由必须先作废再重新判定
+    objc_setAssociatedObject(self, kMatchedRouteKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     %orig;
     lgRouteMaterialHost((UIView *)self);
 }

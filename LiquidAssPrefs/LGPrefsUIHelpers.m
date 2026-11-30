@@ -431,6 +431,9 @@ UIBarButtonItem *LGMakeCircularBackItem(id target, SEL action) {
                                                     blurRadius:2.0];
     button.clipsToBounds = NO;
     button.layer.masksToBounds = NO;
+    // 返回键不触发轻触震动：导航返回属于“退出”动作，误触反馈太吵；
+    // 开关 / 滑条等控件的触感保持不变。
+    button.hapticEnabled = NO;
     [button addTarget:target action:action forControlEvents:UIControlEventTouchUpInside];
     [button.widthAnchor constraintEqualToConstant:44.0].active = YES;
     [button.heightAnchor constraintEqualToConstant:44.0].active = YES;

@@ -172,7 +172,8 @@ static CGFloat LGGoToTopCornerRadiusForView(UIView *view) {
     [self applyNavigationBarStyle];
     LGInstallScrollableStack(self, 23.25, 12.0, &_scrollView, &_contentStack);
     _scrollView.delegate = self;
-    LGInstallBottomRespringBar(self, &_respringBar);
+    // 子页面同样不安装底部“需要注销 / 应用更改”横幅，避免任何页面自动弹出；
+    // 手动注销入口（右上角菜单与各页面原有的注销操作）不受影响。
     _scrollTopButton = [self makeScrollTopButton];
     [self.view addSubview:_scrollTopButton];
     UILayoutGuide *guide = self.view.safeAreaLayoutGuide;
@@ -206,7 +207,6 @@ static CGFloat LGGoToTopCornerRadiusForView(UIView *view) {
     LGRefreshCircularBackItem(self.navigationItem.leftBarButtonItem);
     LGRefreshCircularBackItem(self.navigationItem.rightBarButtonItem);
     [self refreshScrollTopButtonBackdrop];
-    LGScheduleRespringBarGlassRefresh(_respringBar);
 }
 
 - (void)viewWillDisappear:(BOOL)animated {
@@ -220,7 +220,6 @@ static CGFloat LGGoToTopCornerRadiusForView(UIView *view) {
     _lastBackdropLayoutSize = layoutSize;
     LGRefreshCircularBackItem(self.navigationItem.leftBarButtonItem);
     LGRefreshCircularBackItem(self.navigationItem.rightBarButtonItem);
-    LGRefreshRespringBarGlass(_respringBar);
     [self refreshScrollTopButtonBackdrop];
 }
 
@@ -457,57 +456,15 @@ static void LGRestartAssistiveTouchDaemon(void) {
 }
 
 - (void)updateRespringBarAnimated:(BOOL)animated {
-    BOOL shouldShow = LGNeedsRespring() && !LGRespringBarDismissed();
-    if (!_respringBar) return;
-    LGRefreshRespringBarGlass(_respringBar);
-    _scrollTopBottomConstraint.constant = shouldShow ? -108.0 : -12.0;
-    if (shouldShow == !_respringBar.hidden) {
-        if (animated && !_scrollTopButton.hidden) {
-            [UIView animateWithDuration:0.22 animations:^{
-                [self.view layoutIfNeeded];
-            }];
-        } else {
-            [self.view layoutIfNeeded];
-        }
-        if (shouldShow) {
-            LGScheduleRespringBarGlassRefresh(_respringBar);
-        }
-        return;
+    (void)animated;
+    // 横幅不再自动出现：收起可能存在的旧实例，并让“回到顶部”按钮贴底显示。
+    if (_respringBar && !_respringBar.hidden) {
+        _respringBar.alpha = 0.0;
+        _respringBar.hidden = YES;
     }
-    if (shouldShow) {
-        _respringBar.hidden = NO;
-        LGRefreshRespringBarGlass(_respringBar);
-        if (animated) {
-            [UIView animateWithDuration:0.22 animations:^{
-                _respringBar.alpha = 1.0;
-                _respringBar.transform = CGAffineTransformIdentity;
-                [self.view layoutIfNeeded];
-            } completion:^(__unused BOOL finished) {
-                LGRefreshRespringBarGlass(_respringBar);
-            }];
-        } else {
-            _respringBar.alpha = 1.0;
-            _respringBar.transform = CGAffineTransformIdentity;
-            [self.view layoutIfNeeded];
-            LGRefreshRespringBarGlass(_respringBar);
-        }
-        LGScheduleRespringBarGlassRefresh(_respringBar);
-    } else {
-        void (^hideBlock)(void) = ^{
-            _respringBar.alpha = 0.0;
-            _respringBar.transform = CGAffineTransformMakeTranslation(0.0, 10.0);
-            [self.view layoutIfNeeded];
-        };
-        void (^completion)(BOOL) = ^(BOOL finished) {
-            (void)finished;
-            _respringBar.hidden = YES;
-        };
-        if (animated) {
-            [UIView animateWithDuration:0.18 animations:hideBlock completion:completion];
-        } else {
-            hideBlock();
-            completion(YES);
-        }
+    if (_scrollTopBottomConstraint && fabs(_scrollTopBottomConstraint.constant + 12.0) > 0.5) {
+        _scrollTopBottomConstraint.constant = -12.0;
+        [self.view layoutIfNeeded];
     }
 }
 
@@ -982,7 +939,6 @@ static void LGRestartAssistiveTouchDaemon(void) {
             _lastFloatingGlassScrollRefreshTime = now;
             LGRefreshCircularBackItem(self.navigationItem.leftBarButtonItem);
             LGRefreshCircularBackItem(self.navigationItem.rightBarButtonItem);
-            LGRefreshRespringBarGlass(_respringBar);
             [self refreshScrollTopButtonBackdrop];
         }
     }
@@ -1148,7 +1104,6 @@ static void LGRestartAssistiveTouchDaemon(void) {
             [self configureCustomBackButton];
             [self updateScrollTopButtonAnimated:YES];
             [self refreshScrollTopButtonBackdrop];
-            LGRefreshRespringBarGlass(_respringBar);
         } else if ([item[@"key"] hasPrefix:@"Specular.Motion."] || [item[@"key"] hasSuffix:@".SpecularEnabled"]) {
             LGWritePreference(item[@"key"], @(sender.isOn));
             CFPreferencesSetAppValue((__bridge CFStringRef)item[@"key"],
